@@ -279,6 +279,39 @@ model = mlflow.pyfunc.load_model("models:/predictacoin-trend-xgb@production")
 **Catatan:** stage pada MLflow 3.x sudah deprecated, jadi transisi dicatat sebagai stage sekaligus alias
 (`staging`, `production`).
 
-## 9. Lisensi
+## 9. LK-09: Orkestrasi Layanan ML dengan Docker Compose
+
+Seluruh sistem (tracking server, pelatihan awal, dan API inferensi) dijalankan dengan satu perintah.
+Prasyarat: Docker dengan Compose v2 dan file `data/processed/features.parquet` di repositori.
+
+```bash
+docker compose up -d --build
+```
+
+| Layanan | Fungsi | Port |
+|---|---|---|
+| `mlflow-server` | Tracking server dan Model Registry; data tersimpan di volume `mlflow-data` | 5000 |
+| `trainer` | Tugas sekali jalan: melatih dan mendaftarkan model (dilewati bila model sudah ada) | - |
+| `api` | API inferensi FastAPI; menarik model `production` dari `mlflow-server` | 8000 |
+
+Ketiganya berada pada jaringan bridge `mlops-net` sehingga saling memanggil lewat nama layanan
+(mis. `http://mlflow-server:5000`). Urutan start diatur `depends_on`: `mlflow-server` sehat, lalu `trainer`
+selesai sukses, baru `api`. Batas CPU dan memori tiap layanan ada di `docker-compose.yaml`.
+
+**Verifikasi:**
+
+```bash
+docker compose ps -a                      # status layanan (trainer: Exited 0)
+curl http://localhost:8000/health         # status API dan model
+curl http://localhost:8000/model-info     # versi model dan alamat tracking server
+curl http://localhost:8000/predict/latest # prediksi untuk data terbaru
+```
+
+MLflow UI dapat dibuka di `http://localhost:5000` (Codespaces: tab Ports, port 5000).
+
+**Menghentikan:** `docker compose down` (data model tetap di volume) atau `docker compose down -v`
+(hapus juga volume). Port dapat diganti dengan menyalin `.env.example` menjadi `.env`.
+
+## 10. Lisensi
 
 Proyek ini menggunakan lisensi **MIT**
