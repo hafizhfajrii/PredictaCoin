@@ -1,0 +1,106 @@
+# Orkestrasi layanan ML PredictaCoin (LK-09).
+name: predictacoin
+
+x-ml-image: &ml-image
+  build:
+    context: .
+    dockerfile: Dockerfile
+  image: predictacoin-ml:latest
+
+services:
+  # Server pelacakan eksperimen dan Model Registry (metadata + artefak model).
+  mlflow-server:
+    <<: *ml-image
+    container_name: predictacoin-mlflow
+    command:
+      - mlflow
+      - server
+      - --host=0.0.0.0
+      - --port=5000
+      - --backend-store-uri=sqlite:////mlflow-data/mlflow.db
+      - --artifacts-destination=/mlflow-data/artifacts
+      - --serve-artifacts
+      - --workers=1
+      - --allowed-hosts=mlflow-server:5000,mlflow-server,localhost:${MLFLOW_PORT:-5000},127.0.0.1:${MLFLOW_PORT:-5000},localhost,127.0.0.1,*.app.github.dev
+    ports:
+      - "${MLFLOW_PORT:-5000}:5000"
+    volumes:
+      - mlflow-data:/mlflow-data
+    networks:
+      - mlops-net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 2G
+        reservations:
+          memory: 256M
+
+  trainer:
+    <<: *ml-image
+    container_name: predictacoin-trainer
+    command: ["python", "src/api/seed_model.py"]
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow-server:5000
+    volumes:
+      - ./data:/app/data:ro
+    networks:
+      - mlops-net
+    depends_on:
+      mlflow-server:
+        condition: service_healthy
+    restart: "no"
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2G
+
+  # API inferensi: menarik model production dari tracking server saat startup.
+  api:
+    <<: *ml-image
+    container_name: predictacoin-api
+    command: ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow-server:5000
+      MODEL_NAME: predictacoin-trend-xgb
+      MODEL_ALIAS: production
+    ports:
+      - "${API_PORT:-8000}:8000"
+    volumes:
+      - ./data:/app/data:ro
+    networks:
+      - mlops-net
+    depends_on:
+      mlflow-server:
+        condition: service_healthy
+      trainer:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+        reservations:
+          memory: 256M
+
+networks:
+  mlops-net:
+    driver: bridge
+
+volumes:
+  mlflow-data:
