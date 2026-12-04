@@ -20,6 +20,7 @@ services:
       - --backend-store-uri=sqlite:////mlflow-data/mlflow.db
       - --artifacts-destination=/mlflow-data/artifacts
       - --serve-artifacts
+      - --workers=1
       - --allowed-hosts=mlflow-server:5000,mlflow-server,localhost:${MLFLOW_PORT:-5000},127.0.0.1:${MLFLOW_PORT:-5000},localhost,127.0.0.1,*.app.github.dev
     ports:
       - "${MLFLOW_PORT:-5000}:5000"
@@ -38,7 +39,7 @@ services:
       resources:
         limits:
           cpus: "1.0"
-          memory: 1G
+          memory: 2G
         reservations:
           memory: 256M
 
