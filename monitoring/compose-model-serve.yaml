@@ -1,0 +1,40 @@
+  model-serve:
+    image: predictacoin-model-serve:latest
+    pull_policy: never
+    profiles: ["serving"]
+    # LK-11: server model dijalankan lewat serving/metrics_app.py (server skoring MLflow yang
+    # sama + endpoint /metrics). entrypoint menggantikan ENTRYPOINT bawaan image build-docker.
+    entrypoint:
+      - python
+      - -m
+      - uvicorn
+      - metrics_app:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - --workers
+      - "1"
+    environment:
+      MLFLOW_MODEL_PATH: /opt/ml/model
+      REFERENCE_PATH: /opt/serving/reference.json
+      PYTHONPATH: /opt/serving
+    volumes:
+      - ./serving:/opt/serving:ro
+    networks:
+      - mlops-net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/ping', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    restart: unless-stopped
+    deploy:
+      replicas: 3
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 768M
+        reservations:
+          memory: 256M
