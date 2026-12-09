@@ -98,6 +98,61 @@ services:
         reservations:
           memory: 256M
 
+  # ---------------------------------------------------------------------------
+  # LK-10: model serving dengan replika. Jalankan dengan: --profile serving
+  # Image dibangun lebih dulu dengan: bash serving/build_image.sh
+  # (mlflow models build-docker membungkus model production beserta dependensinya)
+  # ---------------------------------------------------------------------------
+  model-serve:
+    image: predictacoin-model-serve:latest
+    pull_policy: never
+    profiles: ["serving"]
+    environment:
+      MLFLOW_MODELS_WORKERS: "1"   # satu worker per replika agar memori terkendali
+    networks:
+      - mlops-net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/ping', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    restart: unless-stopped
+    deploy:
+      replicas: 3
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 768M
+        reservations:
+          memory: 256M
+
+  # Gateway: satu pintu masuk yang membagi permintaan ke semua replika model-serve.
+  gateway:
+    image: nginx:1.27-alpine
+    container_name: predictacoin-gateway
+    profiles: ["serving"]
+    ports:
+      - "${GATEWAY_PORT:-8080}:80"
+    volumes:
+      - ./serving/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - mlops-net
+    depends_on:
+      model-serve:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1/gateway-health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 64M
+
 networks:
   mlops-net:
     driver: bridge
