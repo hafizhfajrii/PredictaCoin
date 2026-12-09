@@ -312,6 +312,55 @@ MLflow UI dapat dibuka di `http://localhost:5000` (Codespaces: tab Ports, port 5
 **Menghentikan:** `docker compose down` (data model tetap di volume) atau `docker compose down -v`
 (hapus juga volume). Port dapat diganti dengan menyalin `.env.example` menjadi `.env`.
 
-## 10. Lisensi
+## 10. LK-10: Model Serving dan Simulasi Scaling
+
+Model `predictacoin-trend-xgb` (alias `production`) dilayani sebagai REST API dengan MLflow Models.
+Tiga replika kontainer berada di belakang satu gateway nginx yang membagi permintaan ke semua replika.
+
+```
+klien  ->  gateway :8080  ->  model-serve (replika 1, 2, 3)  [jaringan mlops-net]
+```
+
+**1. Serving lokal (uji cepat, tanpa Docker):**
+
+```bash
+pip install -r requirements-api.txt
+export MLFLOW_TRACKING_URI=http://localhost:5000          # mlflow-server dari LK-09 harus berjalan
+mlflow models serve -m "models:/predictacoin-trend-xgb@production" -p 5001 --env-manager local
+```
+
+**2. Bangun image serving dan jalankan tiga replika:**
+
+```bash
+bash serving/build_image.sh  
+python serving/patch_compose.py         
+export COMPOSE_PROFILES=serving
+docker compose up -d
+docker compose ps
+```
+
+**3. Akses endpoint** (lewat gateway, port 8080):
+
+```bash
+python serving/make_payload.py                    # payload dari data terbaru -> serving/payload.json
+curl -X POST http://localhost:8080/invocations \
+  -H "Content-Type: application/json" -d @serving/payload.json
+```
+
+Respons berupa `{"predictions": [2, 0]}` (contoh) dengan indeks kelas `0 = Naik`, `1 = Turun`, `2 = Stabil`.
+Endpoint kesehatan: `/ping` (replika) dan `/gateway-health` (gateway). Pembagian beban dapat dilihat
+dari header `X-Served-By`: `bash serving/smoke_test.sh 30`.
+
+**4. Menambah atau mengurangi replika secara dinamis** (tanpa mengubah file dan tanpa restart gateway):
+
+```bash
+docker compose up -d --scale model-serve=5
+docker compose up -d --scale model-serve=3
+```
+
+Bila model `production` berganti, jalankan ulang `bash serving/build_image.sh` lalu
+`docker compose up -d --force-recreate model-serve`.
+
+## 11. Lisensi
 
 Proyek ini menggunakan lisensi **MIT**
