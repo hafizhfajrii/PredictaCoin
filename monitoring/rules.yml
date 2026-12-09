@@ -1,0 +1,29 @@
+# Aturan peringatan model (LK-11). Status peringatan terlihat di Prometheus (/alerts)
+# dan pada dashboard Grafana lewat metrik ALERTS.
+groups:
+  - name: predictacoin-model
+    rules:
+      - alert: ModelDriftDetected
+        expr: max(feature_psi) > 0.25
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Drift data terdeteksi (PSI fitur > 0,25)"
+          description: "PSI tertinggi saat ini {{ $value | printf \"%.2f\" }}. Distribusi data masukan menyimpang dari data latih; model berisiko menurun (model decay)."
+
+      - alert: HighInferenceLatency
+        expr: histogram_quantile(0.95, sum by (le) (rate(model_request_duration_seconds_bucket{endpoint="/invocations"}[1m]))) > 1
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Latensi inferensi p95 di atas 1 detik"
+
+      - alert: ModelReplicaDown
+        expr: up{job="model-serve"} == 0
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Replika model-serve {{ $labels.instance }} tidak dapat di-scrape"

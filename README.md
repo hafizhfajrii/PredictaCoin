@@ -361,6 +361,49 @@ docker compose up -d --scale model-serve=3
 Bila model `production` berganti, jalankan ulang `bash serving/build_image.sh` lalu
 `docker compose up -d --force-recreate model-serve`.
 
-## 11. Lisensi
+## 11. LK-11: Observabilitas dengan Prometheus dan Grafana
+
+Replika model-serve menyediakan endpoint `/metrics`, Prometheus mengambilnya tiap 5 detik, dan Grafana
+menampilkannya pada dashboard **PredictaCoin: Observabilitas Model ML**.
+
+```
+klien -> gateway :8080 -> model-serve (3 replika, /metrics) <- Prometheus :9090 <- Grafana :3000
+```
+
+**Menjalankan** (prasyarat: LK-10, yaitu image `predictacoin-model-serve` dan layanan `model-serve`):
+
+```bash
+python serving/make_reference.py
+python monitoring/patch_compose.py
+export COMPOSE_PROFILES=serving
+docker compose up -d --force-recreate model-serve
+docker compose up -d
+docker compose ps
+```
+
+**Akses:** Grafana `http://localhost:3000` (langsung menampilkan dashboard; login admin / admin untuk
+mengubah) dan Prometheus `http://localhost:9090` (menu Status, Targets, dan Alerts).
+
+**Simulasi beban** (terminal terpisah, amati dashboard):
+
+```bash
+python serving/load_generator.py --mode normal --rps 10 --duration 120   # kondisi sehat
+python serving/load_generator.py --mode drift  --rps 10 --duration 150   # data bergeser (drift)
+```
+
+**Metrik pada dashboard:**
+
+| Kelompok | Metrik |
+|---|---|
+| Operasional | latensi p50 / p95 / p99, throughput (req/s) total dan per replika, error rate, replika aktif |
+| Resource | CPU (core) dan memori (MB) per replika terhadap batas 0,5 core dan 768 MB |
+| Model | distribusi kelas prediksi, rata-rata keyakinan prediksi |
+| Drift | PSI tiap fitur terhadap data latih (di bawah 0,1 stabil, 0,1 sampai 0,25 dipantau, di atas 0,25 drift) |
+
+Peringatan `ModelDriftDetected` aktif bila PSI tertinggi melewati 0,25 selama 30 detik. Metrik ini tidak
+mengukur akurasi (label tidak tersedia saat serving); drift dan pergeseran prediksi dipakai sebagai
+indikator dini penurunan model.
+
+## 12. Lisensi
 
 Proyek ini menggunakan lisensi **MIT**

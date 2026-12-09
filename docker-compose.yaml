@@ -107,8 +107,25 @@ services:
     image: predictacoin-model-serve:latest
     pull_policy: never
     profiles: ["serving"]
+    # LK-11: server model dijalankan lewat serving/metrics_app.py (server skoring MLflow yang
+    # sama + endpoint /metrics). entrypoint menggantikan ENTRYPOINT bawaan image build-docker.
+    entrypoint:
+      - python
+      - -m
+      - uvicorn
+      - metrics_app:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - --workers
+      - "1"
     environment:
-      MLFLOW_MODELS_WORKERS: "1"   # satu worker per replika agar memori terkendali
+      MLFLOW_MODEL_PATH: /opt/ml/model
+      REFERENCE_PATH: /opt/serving/reference.json
+      PYTHONPATH: /opt/serving
+    volumes:
+      - ./serving:/opt/serving:ro
     networks:
       - mlops-net
     healthcheck:
@@ -116,7 +133,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 6
-      start_period: 20s
+      start_period: 30s
     restart: unless-stopped
     deploy:
       replicas: 3
@@ -126,6 +143,7 @@ services:
           memory: 768M
         reservations:
           memory: 256M
+
 
   # Gateway: satu pintu masuk yang membagi permintaan ke semua replika model-serve.
   gateway:
@@ -153,9 +171,78 @@ services:
           cpus: "0.25"
           memory: 64M
 
+  # ---------------------------------------------------------------------------
+  # LK-11: observabilitas. Prometheus mengambil metrik dari semua replika model-serve
+  # dan Grafana menampilkannya pada dashboard yang sudah disiapkan (provisioning).
+  # ---------------------------------------------------------------------------
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: predictacoin-prometheus
+    profiles: ["serving"]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=2d
+    ports:
+      - "${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/rules.yml:/etc/prometheus/rules.yml:ro
+      - prometheus-data:/prometheus
+    networks:
+      - mlops-net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:9090/-/healthy"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512M
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    container_name: predictacoin-grafana
+    profiles: ["serving"]
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "true"        # dashboard dapat dilihat tanpa login (Viewer)
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/predictacoin.json
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    networks:
+      - mlops-net
+    depends_on:
+      prometheus:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 20s
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512M
+
 networks:
   mlops-net:
     driver: bridge
 
 volumes:
+  prometheus-data:
+  grafana-data:
   mlflow-data:

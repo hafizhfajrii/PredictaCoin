@@ -1,0 +1,23 @@
+# Konfigurasi Prometheus untuk PredictaCoin (LK-11).
+global:
+  scrape_interval: 5s        # interval pengambilan metrik
+  evaluation_interval: 5s    # interval evaluasi aturan peringatan
+
+rule_files:
+  - /etc/prometheus/rules.yml
+
+scrape_configs:
+  # Prometheus memantau dirinya sendiri
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  # Seluruh replika model-serve ditemukan otomatis lewat DNS Docker (service discovery),
+  # sehingga replika yang ditambah/dikurangi (--scale) langsung ikut dipantau.
+  - job_name: model-serve
+    metrics_path: /metrics
+    dns_sd_configs:
+      - names: ["model-serve"]
+        type: A
+        port: 8080
+        refresh_interval: 5s
