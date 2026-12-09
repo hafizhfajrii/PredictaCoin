@@ -1,10 +1,3 @@
-"""
-Membuat payload JSON untuk menguji endpoint /invocations (LK-10).
-
-Jalankan dari root proyek:
-    python serving/make_payload.py
-"""
-
 import argparse
 import json
 import sys

@@ -1,19 +1,3 @@
-"""
-Generator beban untuk simulasi trafik dan drift (LK-11).
-
-Mengirim permintaan ke endpoint /invocations (default: gateway port 8080) dengan
-baris data nyata yang diambil acak dari data/processed/features.parquet.
-
-Mode:
-    normal : data apa adanya (kondisi sehat, distribusi mirip data latih)
-    drift  : sebagian fitur digeser (RSI naik, volatilitas membesar) untuk
-             mensimulasikan perubahan kondisi pasar / data drift
-
-Jalankan dari root proyek:
-    python serving/load_generator.py --mode normal --rps 10 --duration 90
-    python serving/load_generator.py --mode drift  --rps 10 --duration 90
-"""
-
 import argparse
 import json
 import random
@@ -28,7 +12,8 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
-NON_FEATURE_COLS = {"timestamp", "coin_id", "price_usd", "future_return_pct", "label"}
+NON_FEATURE_COLS = {"timestamp", "coin_id",
+                    "price_usd", "future_return_pct", "label"}
 DRIFT_SHIFT = {  # fitur: (operasi, nilai)
     "rsi_14": ("add", 25.0),
     "ret_std_24h": ("mul", 3.0),
@@ -50,7 +35,8 @@ def apply_drift(rows):
     rows = rows.copy()
     for name, (operation, value) in DRIFT_SHIFT.items():
         if name in rows.columns:
-            rows[name] = rows[name] + value if operation == "add" else rows[name] * value
+            rows[name] = rows[name] + \
+                value if operation == "add" else rows[name] * value
     return rows
 
 
@@ -70,14 +56,19 @@ def send(url, records):
 
 def parse_args(argv=None):
     """Parse argumen CLI."""
-    parser = argparse.ArgumentParser(description="Generator beban untuk /invocations.")
+    parser = argparse.ArgumentParser(
+        description="Generator beban untuk /invocations.")
     parser.add_argument("--url", default="http://localhost:8080/invocations")
-    parser.add_argument("--mode", choices=("normal", "drift"), default="normal")
-    parser.add_argument("--rps", type=float, default=10.0, help="permintaan per detik")
+    parser.add_argument(
+        "--mode", choices=("normal", "drift"), default="normal")
+    parser.add_argument("--rps", type=float, default=10.0,
+                        help="permintaan per detik")
     parser.add_argument("--duration", type=float, default=60.0, help="detik")
-    parser.add_argument("--batch", type=int, default=3, help="baris data per permintaan")
+    parser.add_argument("--batch", type=int, default=3,
+                        help="baris data per permintaan")
     parser.add_argument("--workers", type=int, default=8)
-    parser.add_argument("--data", default=str(ROOT / "data" / "processed" / "features.parquet"))
+    parser.add_argument("--data", default=str(ROOT /
+                        "data" / "processed" / "features.parquet"))
     return parser.parse_args(argv)
 
 
@@ -96,13 +87,15 @@ def main(argv=None):
     lock = threading.Lock()
 
     def task():
-        sample = rows.sample(n=args.batch, replace=True).to_dict(orient="records")
+        sample = rows.sample(
+            n=args.batch, replace=True).to_dict(orient="records")
         success, elapsed = send(args.url, sample)
         with lock:
             stats["ok" if success else "error"] += 1
             stats["latency"] += elapsed
 
-    print(f"Mode {args.mode}: {args.rps} req/s selama {args.duration:.0f} detik ke {args.url}")
+    print(
+        f"Mode {args.mode}: {args.rps} req/s selama {args.duration:.0f} detik ke {args.url}")
     started = time.time()
     interval = 1.0 / args.rps
     next_report = started + 10
