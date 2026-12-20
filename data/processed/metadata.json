@@ -1,15 +1,15 @@
 {
   "schema_version": "0.1.0",
-  "generated_at_utc": "2026-12-20T19:12:09+00:00",
-  "git_commit_code": "00baec9",
-  "rows": 7570,
+  "generated_at_utc": "2026-12-20T23:18:08+00:00",
+  "git_commit_code": "6ff3b27",
+  "rows": 7578,
   "coins": [
     "bitcoin",
     "ethereum"
   ],
   "time_range_utc": [
     "2026-07-16T02:00:00+00:00",
-    "2026-12-20T18:00:00+00:00"
+    "2026-12-20T22:00:00+00:00"
   ],
   "label_distribution": {
     "Stabil": 0.5,
