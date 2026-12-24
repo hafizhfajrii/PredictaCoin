@@ -1,19 +1,19 @@
 {
   "schema_version": "0.1.0",
-  "generated_at_utc": "2026-12-24T08:36:34+00:00",
-  "git_commit_code": "1a39cb5",
-  "rows": 7740,
+  "generated_at_utc": "2026-12-24T16:17:39+00:00",
+  "git_commit_code": "eae58c2",
+  "rows": 7756,
   "coins": [
     "bitcoin",
     "ethereum"
   ],
   "time_range_utc": [
     "2026-07-16T02:00:00+00:00",
-    "2026-12-24T07:00:00+00:00"
+    "2026-12-24T15:00:00+00:00"
   ],
   "label_distribution": {
-    "Stabil": 0.496,
-    "Turun": 0.255,
-    "Naik": 0.25
+    "Stabil": 0.495,
+    "Turun": 0.254,
+    "Naik": 0.251
   }
 }
